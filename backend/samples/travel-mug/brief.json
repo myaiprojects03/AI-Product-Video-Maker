@@ -1,0 +1,13 @@
+{
+  "name": "Ember Trail Travel Mug",
+  "features": [
+    "Double-wall steel keeps drinks hot for 8 hours",
+    "Leakproof lid",
+    "Fits car cup holders",
+    "Comes in 4 colors"
+  ],
+  "price": "$34.99",
+  "audience": "Commuters",
+  "tone": "Friendly",
+  "cta": "Grab yours today"
+}

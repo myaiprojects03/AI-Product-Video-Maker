@@ -2,7 +2,7 @@
 
 Turns product photos and a few details into a short vertical video ad with a script, voiceover and captions. The script is reviewed and approved before the video is rendered.
 
-**Status:** Phase 0 (setup and feasibility).
+**Status:** Phase 1 (script generation) complete. Voiceover and captions are next.
 
 ## Stack
 
@@ -26,6 +26,42 @@ Copy-Item .env.example .env   # then add your Gemini and Groq keys
 ```
 
 Download the [FFmpeg essentials build](https://www.gyan.dev/ffmpeg/builds/) and put `ffmpeg.exe` and `ffprobe.exe` in `.tools\ffmpeg\`.
+
+## Generate a script
+
+A product folder holds 1 to 10 photos and a `brief.json`:
+
+```json
+{
+  "name": "Ember Trail Travel Mug",
+  "features": ["Keeps drinks hot for 8 hours", "Leakproof lid"],
+  "price": "$34.99",
+  "audience": "Commuters",
+  "tone": "Friendly",
+  "cta": "Grab yours today"
+}
+```
+
+Only `name` and `features` are required. `description` is also accepted. Then run:
+
+```powershell
+.\.venv\Scripts\python.exe backend\scripts\make_script.py backend\samples\travel-mug
+```
+
+There are five sample products in `backend\samples\` (with placeholder photos). The script is printed and saved to `outputs\scripts\`.
+
+How it works:
+
+1. The brief and photos go to Gemini Flash. If it's overloaded or rate limited, the request falls back to Gemini Flash-Lite, then to Qwen on Groq.
+2. The result is validated: scene structure, length, photo references, and any number or common ad claim (discounts, warranties, free shipping...) that isn't in the brief. Failures are sent back for a rewrite.
+3. A second model fact-checks the wording against the brief. Claims it still doubts after one rewrite are returned as warnings for the human reviewer.
+
+## Tests
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements-dev.txt
+.\.venv\Scripts\python.exe -m pytest backend
+```
 
 ## Checks
 
