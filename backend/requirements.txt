@@ -1,0 +1,6 @@
+kokoro-onnx
+soundfile
+faster-whisper
+httpx
+python-dotenv
+pillow

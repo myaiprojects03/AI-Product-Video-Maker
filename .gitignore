@@ -1,0 +1,18 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# local environments, binaries, caches
+.venv/
+.tools/
+.cache/
+.claude/
+__pycache__/
+*.pyc
+node_modules/
+dist/
+
+# downloaded model weights and generated media
+models/
+outputs/
