@@ -8,6 +8,7 @@ discount in someone's ad.
 
 import re
 
+from .currency import find_other_currency
 from .models import ProductBrief, Script
 
 # "one" is left out on purpose: "one sip", "the one you'll keep" and so on.
@@ -99,6 +100,8 @@ def find_unsupported(script: Script, brief: ProductBrief) -> list[str]:
         f'the number {n} is not in the brief'
         for n in sorted(_numbers(spoken) - _numbers(source))
     ]
+    if found := find_other_currency(spoken):
+        problems.append(f'"{found}" is not in US dollars; prices must be in dollars')
     for label, pattern in _CLAIMS.items():
         match = re.search(pattern, spoken, re.IGNORECASE)
         if match and not re.search(pattern, source, re.IGNORECASE):
