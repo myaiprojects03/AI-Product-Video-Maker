@@ -2,7 +2,7 @@
 
 Turns product photos and a few details into a short vertical video ad with a script, voiceover and captions. The script is reviewed and approved before the video is rendered.
 
-**Status:** Phase 2 (voiceover and captions) complete. Video rendering is next.
+**Status:** Phase 3 (video rendering) complete. The backend API is next.
 
 ## Stack
 
@@ -26,6 +26,25 @@ Copy-Item .env.example .env   # then add your Gemini and Groq keys
 ```
 
 Download the [FFmpeg essentials build](https://www.gyan.dev/ffmpeg/builds/) and put `ffmpeg.exe` and `ffprobe.exe` in `.tools\ffmpeg\`.
+
+## Make an ad
+
+Put 1 to 10 photos and a `brief.json` (format below) in a folder, then run:
+
+```powershell
+.\.venv\Scripts\python.exe backend\scripts\make_ad.py outputs\my-products
+```
+
+It writes the script, shows it to you, and waits for a `y` before making anything. The finished 1080x1920 MP4 lands in `outputs\videos\`. To change the wording, edit `outputs\scripts\<folder name>.json` and run it again. `--new-script` writes a fresh one, and `--voice` and `--speed` work as described below.
+
+How the video is put together:
+
+1. Photos close to 9:16 fill the frame. Others are cropped toward the product to keep it large, and the remaining space is filled with a blurred copy.
+2. Each photo gets a slow zoom or pan, rendered with sub-pixel precision, with crossfades between photos.
+3. Captions highlight each word as it's spoken. They're placed at the top or bottom of the safe area, whichever is less likely to cover the product.
+4. FFmpeg burns in the captions, normalizes the audio to -14 LUFS and encodes H.264/AAC.
+
+The sections below run the script and voiceover steps on their own.
 
 ## Generate a script
 
