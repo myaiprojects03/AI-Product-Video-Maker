@@ -60,7 +60,10 @@ class Runner:
         self._script_pool.submit(self._script_job, project_id)
         return project
 
-    def start_render(self, project_id: str, script_revision: int, voice: str, speed: float) -> Project:
+    def start_render(
+        self, project_id: str, script_revision: int, voice: str, speed: float,
+        caption_style: str = "bold", music_volume: float = 0.15,
+    ) -> Project:
         def change(p: Project) -> None:
             if p.status in BUSY:
                 raise Conflict("This project is already busy. Wait for it to finish first.")
@@ -71,6 +74,7 @@ class Runner:
                     "The script changed since you reviewed it. Review the latest version, then approve it."
                 )
             p.status, p.error, p.voice, p.speed = "queued", None, voice, speed
+            p.caption_style, p.music_volume = caption_style, music_volume
             p.video_seconds, p.render_warnings = None, []
 
         project = self.store.update(project_id, change)
@@ -142,8 +146,12 @@ class Runner:
             if project_id in self._cancel:
                 raise Cancelled
             photos = [self.store.photo_path(project_id, n) for n in range(1, len(project.photos) + 1)]
+            music = self.store.music_path(project_id)
             self._render(timeline, photos, audio_dir / "voiceover.wav",
-                         self.store.video_path(project_id), on_progress=progress)
+                         self.store.video_path(project_id), on_progress=progress,
+                         caption_style=project.caption_style,
+                         music=music if project.music and music.is_file() else None,
+                         music_volume=project.music_volume)
 
             def done(p: Project) -> None:
                 p.status, p.error = "done", None

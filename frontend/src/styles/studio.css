@@ -155,6 +155,7 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
+  align-items: start; /* a hint under one field must not push its neighbour's input down */
 }
 .dropzone {
   display: grid;
@@ -321,9 +322,13 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
+  align-items: start;
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 14px;
+}
+.voice-box .music-field {
+  grid-column: 1 / -1;
 }
 input[type="range"] {
   width: 100%;
@@ -428,4 +433,25 @@ input[type="range"] {
   .studio-bar .logo span {
     display: none;
   }
+}
+
+/* music controls in the review screen */
+.music-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--bg-raised);
+}
+.music-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.music-add {
+  justify-self: start;
 }

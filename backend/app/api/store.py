@@ -52,6 +52,9 @@ class Project(BaseModel):
     warnings: list[str] = []  # things to double-check in the script
     voice: str = DEFAULT_VOICE
     speed: float = 1.0
+    caption_style: str = "bold"
+    music: str | None = None  # the name to show; the file is music.m4a in the project folder
+    music_volume: float = 0.15
     video_seconds: float | None = None
     render_warnings: list[str] = []
 
@@ -77,6 +80,9 @@ class ProjectStore:
 
     def audio_dir(self, project_id: str) -> Path:
         return self.folder(project_id) / "audio"
+
+    def music_path(self, project_id: str) -> Path:
+        return self.folder(project_id) / "music.m4a"
 
     def video_path(self, project_id: str) -> Path:
         return self.folder(project_id) / "video.mp4"

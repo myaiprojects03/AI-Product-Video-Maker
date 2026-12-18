@@ -2,7 +2,32 @@
 
 Turns product photos and a few details into a short vertical video ad with a script, voiceover and captions. The script is reviewed and approved before the video is rendered.
 
-**Status:** Phases 0 to 5 complete: the backend API, accounts, and the React frontend (landing page, sign-up and log-in, and the app for making videos). Polish is next.
+**Status:** Complete. Backend API, accounts, the React app, caption styles and optional background music.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["Photos and details"] --> B["Script<br/>Gemini, Groq fallback"]
+    B --> C{{"You review and<br/>edit the script"}}
+    C -->|approve| D["Voiceover<br/>Kokoro"]
+    D --> E["Caption timing<br/>faster-whisper"]
+    E --> F["Video<br/>Pillow frames + FFmpeg"]
+    M["Your music<br/>(optional)"] -.-> F
+    F --> G["1080x1920 MP4<br/>with captions"]
+```
+
+```mermaid
+flowchart TB
+    UI["React app<br/>(Vite, port 5173)"] -- "/api, same-origin cookie" --> API["FastAPI<br/>(port 8000)"]
+    API --> Store[("outputs/projects<br/>one folder per ad")]
+    API --> Jobs["Background jobs<br/>2 script workers, 1 render worker"]
+    Jobs --> LLM["Gemini / Groq"]
+    Jobs --> Voice["Kokoro + faster-whisper"]
+    Jobs --> FF["FFmpeg"]
+```
+
+Nothing is made until you approve the script, and every step runs on your own computer except the script writing, which calls the Gemini or Groq free tier.
 
 ## Stack
 
@@ -48,7 +73,15 @@ The sections below run the script and voiceover steps on their own.
 
 ## Run the app
 
-Two programs run side by side. Start the API:
+One command starts everything, opens the site, and stops both programs when you press Ctrl+C:
+
+```powershell
+.\start.ps1
+```
+
+The first run installs the website's packages. Add `-NoBrowser` to skip opening the browser. If a port is busy (`8000` for the API, `5173` for the site) it tells you instead of failing quietly. To use other ports, set `API_PORT` and `WEB_PORT` before starting the two programs by hand (a second copy of the site also needs `npm run dev -- --bypass-lock`).
+
+To run the two programs yourself instead, start the API:
 
 ```powershell
 .\.venv\Scripts\python.exe backend\scripts\serve.py
@@ -63,6 +96,12 @@ npm run dev
 ```
 
 Then open `http://localhost:5173`. The landing page describes the project. Sign up, and you land in the app: add photos and details, review and edit the script, approve it, then watch the video being made and download it.
+
+On the review screen you can also choose:
+
+- **Voice and pace.** Six English voices; the default is a natural British voice.
+- **Caption style.** *Bold* (white with a yellow highlight on the spoken word), *Clean* (lighter type, mint highlight), *Boxed* (words on a dark panel) or *No captions*.
+- **Background music (optional).** Upload your own MP3, WAV or M4A (up to 20 MB, at least 8 seconds). It plays quietly under the voice, drops further whenever the voice speaks, fades in and out, and loops if it is shorter than the ad. Nothing is bundled, so there are no licensing surprises. Only use music you have the right to use.
 
 `npm test` runs the frontend tests, and `npm run build` type-checks and builds the site. The dev server forwards `/api` to the backend, so the site and the API share one address and the log-in cookie just works.
 
@@ -81,18 +120,20 @@ Each ad is a project, saved in `outputs\projects\<id>\`, so projects survive res
 | Upload photos and details | `POST /api/projects` (multipart: `brief` as JSON, `photos` as files) |
 | Write the script | `POST /api/projects/{id}/script`, then poll `GET /api/projects/{id}` until `status` is `script_ready` |
 | Edit the script | `PUT /api/projects/{id}/script` with the `revision` you edited from |
-| Approve and make the video | `POST /api/projects/{id}/render` with the `script_revision` you reviewed |
+| Approve and make the video | `POST /api/projects/{id}/render` with the `script_revision` you reviewed, and optionally `voice`, `speed`, `caption_style` and `music_volume` |
 | Watch progress | `GET /api/projects/{id}` (`stage`, `progress`) |
+| Add or remove music | `POST` or `DELETE /api/projects/{id}/music` (the track is checked and converted before it is kept) |
 | Stop it | `POST /api/projects/{id}/cancel` |
 | Play or download | `GET /api/projects/{id}/video` (add `?download=true` to download) |
 
-Also: `GET /api/projects`, `DELETE /api/projects/{id}`, `GET /api/voices`, `GET /api/health`.
+Also: `GET /api/projects`, `DELETE /api/projects/{id}`, `GET /api/voices`, `GET /api/caption-styles`, `GET /api/health`.
 
 Things the API guarantees:
 
 - A video is only made from a script revision that was explicitly approved. If the script changed since, the request is refused with `409`.
 - One video is rendered at a time; others wait with `status: "queued"`.
 - Failed or interrupted work leaves the project usable. A failed render keeps its script, so retrying is one request. After a server restart, busy projects come back as retryable.
+- Music uploads are probed with FFprobe, must be a real audio container (playlists that point at other files are refused), and are re-encoded to plain AAC, which drops cover art and tags.
 - Uploads are decoded as real images (the file name and type are ignored), limited to 10 photos of at most 25 MB each, and re-saved. That fixes rotation, converts to sRGB, and removes metadata such as GPS location.
 - Errors are `{"detail": "a sentence the user can read"}`.
 
@@ -151,7 +192,17 @@ How it works:
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements-dev.txt
 .\.venv\Scripts\python.exe -m pytest backend
+cd frontend; npm test
 ```
+
+The backend tests include real FFmpeg renders (they are skipped if FFmpeg isn't installed), for example checking that music really gets quieter while the voice is speaking.
+
+## Limits
+
+- It runs on your computer and is built for one person or a small group on a trusted network. There is no HTTPS or password reset.
+- The script step needs internet and a free Gemini or Groq key. Everything after that is offline.
+- Voiceover is English only. Prices are US dollars only.
+- On a CPU-only computer (an Intel i5 from 2018) an 18 second ad took about 40 seconds to make.
 
 ## Checks
 

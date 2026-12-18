@@ -191,3 +191,13 @@ def test_a_project_without_an_owner_is_hidden_from_everyone(env):
     env.runner.store.update(project["id"], lambda p: setattr(p, "owner", None))
     assert env.client.get(f"/api/projects/{project['id']}").status_code == 404
     assert env.client.get("/api/projects").json() == []
+
+
+def test_a_flood_of_made_up_emails_does_not_grow_memory_forever(client, monkeypatch):
+    monkeypatch.setattr(auth, "MAX_TRACKED", 10)
+    for n in range(40):
+        client.post("/api/auth/login", json={"email": f"nobody{n}@example.com", "password": "wrong-wrong"})
+    real = time.monotonic
+    monkeypatch.setattr(auth.time, "monotonic", lambda: real() + auth.FAILURE_WINDOW + 1)  # ten minutes later
+    client.post("/api/auth/login", json={"email": "last@example.com", "password": "wrong-wrong"})
+    assert len(client.app.state.accounts._failures) <= 2

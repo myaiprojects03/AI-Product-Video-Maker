@@ -103,6 +103,8 @@ function RenderProgress({ project, onChange }: { project: Project; onChange: (p:
 
 function Result({ project, onEdit }: { project: Project; onEdit: () => void }) {
   const url = project.video_url!;
+  // The address stays the same when a video is remade, so tell the browser it's a new version.
+  const version = encodeURIComponent(project.updated_at);
   return (
     <div className="panel result">
       <header className="panel-head">
@@ -113,9 +115,9 @@ function Result({ project, onEdit }: { project: Project; onEdit: () => void }) {
         </p>
       </header>
       <div className="result-body">
-        <video className="player" src={url} controls playsInline preload="metadata" aria-label={`Video ad for ${project.brief.name}`} />
+        <video className="player" src={`${url}?v=${version}`} controls playsInline preload="metadata" aria-label={`Video ad for ${project.brief.name}`} />
         <div className="result-side">
-          <a className="btn btn-primary btn-lg" href={`${url}?download=true`} download>
+          <a className="btn btn-primary btn-lg" href={`${url}?download=true&v=${version}`} download>
             Download video
           </a>
           <button className="btn btn-ghost" onClick={onEdit}>Edit the script and remake</button>

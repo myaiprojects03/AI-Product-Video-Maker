@@ -1,5 +1,5 @@
-import { useEffect, useId, useMemo, useState } from "react";
-import { ApiError, api, type Project, type Scene, type Voice } from "../api";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { ApiError, api, type CaptionStyle, type Project, type Scene, type Voice } from "../api";
 import {
   MAX_SCENES,
   MAX_SCENE_CHARS,
@@ -28,6 +28,14 @@ export default function ScriptReview({ project, onUpdated, onBack }: Props) {
   const [voices, setVoices] = useState<Voice[]>([]);
   const [voice, setVoice] = useState(project.voice);
   const [speed, setSpeed] = useState(project.speed);
+  const [styles, setStyles] = useState<CaptionStyle[]>([]);
+  const [stylesLoaded, setStylesLoaded] = useState(false);
+  const [captionStyle, setCaptionStyle] = useState(project.caption_style ?? "bold");
+  const [musicVolume, setMusicVolume] = useState(project.music_volume ?? 0.15);
+  const [music, setMusic] = useState<string | null>(project.music ?? null);
+  const [musicBusy, setMusicBusy] = useState(false);
+  const [musicProblem, setMusicProblem] = useState<string | null>(null);
+  const musicInput = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<string | null>(project.error);
   const [busy, setBusy] = useState<"render" | "rewrite" | null>(null);
   const [confirmRewrite, setConfirmRewrite] = useState(false);
@@ -35,7 +43,21 @@ export default function ScriptReview({ project, onUpdated, onBack }: Props) {
 
   useEffect(() => {
     api.voices().then(setVoices).catch(() => setVoices([]));
+    api.captionStyles().then(setStyles).catch(() => setStyles([])).finally(() => setStylesLoaded(true));
   }, []);
+
+  async function changeMusic(file: File | null) {
+    setMusicBusy(true);
+    setMusicProblem(null);
+    try {
+      const updated = file ? await api.addMusic(project.id, file) : await api.removeMusic(project.id);
+      setMusic(updated.music);
+    } catch (e) {
+      setMusicProblem(e instanceof ApiError ? e.message : "Couldn't change the music. Please try again.");
+    } finally {
+      setMusicBusy(false);
+    }
+  }
 
   const changed = isChanged(scenes, original);
   const issues = useMemo(() => problems(scenes, project.photos.length), [scenes, project.photos.length]);
@@ -49,7 +71,7 @@ export default function ScriptReview({ project, onUpdated, onBack }: Props) {
     try {
       let current = project;
       if (changed) current = await api.saveScript(project.id, project.script_revision, scenes);
-      current = await api.render(project.id, current.script_revision, voice, speed);
+      current = await api.render(project.id, current.script_revision, { voice, speed, captionStyle, musicVolume });
       onUpdated(current);
     } catch (e) {
       setProblem(e instanceof ApiError ? e.message : "Something went wrong. Please try again.");
@@ -133,7 +155,7 @@ export default function ScriptReview({ project, onUpdated, onBack }: Props) {
 
       <div className={`length ${length.ok ? "ok" : "warn"}`} role="status">{length.text}</div>
 
-      <section className="voice-box" aria-label="Voice">
+      <section className="voice-box" aria-label="Voice and look">
         <div className="field">
           <label htmlFor={`${id}-voice`}>Voice</label>
           <select id={`${id}-voice`} value={voice} onChange={(e) => setVoice(e.target.value)}>
@@ -146,6 +168,45 @@ export default function ScriptReview({ project, onUpdated, onBack }: Props) {
           <label htmlFor={`${id}-speed`}>Pace: {speed === 1 ? "natural" : speed < 1 ? "slower" : "faster"}</label>
           <input id={`${id}-speed`} type="range" min={0.8} max={1.2} step={0.05} value={speed}
             onChange={(e) => setSpeed(Number(e.target.value))} />
+        </div>
+        <div className="field">
+          <label htmlFor={`${id}-captions`}>Captions</label>
+          <select id={`${id}-captions`} value={captionStyle} onChange={(e) => setCaptionStyle(e.target.value)}>
+            {(styles.length ? styles : [{ id: "bold", name: "Bold" }]).map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+          {stylesLoaded && styles.length === 0 && (
+            <p className="field-hint">Other caption styles aren't available. Restart the backend to get them.</p>
+          )}
+        </div>
+        <div className="field music-field">
+          <span className="field-label">Background music <span className="field-optional">(optional)</span></span>
+          {music ? (
+            <div className="music-row">
+              <span className="music-name" title={music}>♪ {music}</span>
+              <button type="button" className="btn btn-quiet btn-sm" disabled={musicBusy || busy !== null}
+                onClick={() => void changeMusic(null)}>Remove</button>
+            </div>
+          ) : (
+            <button type="button" className="btn btn-ghost btn-sm music-add" disabled={musicBusy || busy !== null}
+              onClick={() => musicInput.current?.click()}>
+              {musicBusy ? "Adding…" : "Add your own track"}
+            </button>
+          )}
+          <input ref={musicInput} className="visually-hidden" type="file" accept="audio/*" tabIndex={-1}
+            aria-label="Choose a music file"
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void changeMusic(f); }} />
+          {music ? (
+            <>
+              <label className="field-hint" htmlFor={`${id}-music-vol`}>Music volume</label>
+              <input id={`${id}-music-vol`} type="range" min={0.05} max={0.5} step={0.01} value={musicVolume}
+                onChange={(e) => setMusicVolume(Number(e.target.value))} />
+            </>
+          ) : (
+            <p className="field-hint">MP3, WAV or M4A, at least 8 seconds. It lowers itself when the voice speaks.</p>
+          )}
+          {musicProblem && <p className="field-error" role="alert">{musicProblem}</p>}
         </div>
       </section>
 

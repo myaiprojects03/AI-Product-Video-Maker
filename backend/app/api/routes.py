@@ -9,10 +9,12 @@ from .. import config
 from ..script.editing import check_edit
 from ..script.models import ProductBrief
 from ..video.render import RenderError, find_ffmpeg
+from ..video.subtitles import CAPTION_STYLES, NO_CAPTIONS
 from ..voice import tts
 from .auth import current_user
 from .jobs import Runner
-from .schemas import HealthOut, ProjectOut, RenderRequest, ScriptEdit, VoiceOut, to_out
+from .music import MusicError, process_music
+from .schemas import CaptionStyleOut, HealthOut, ProjectOut, RenderRequest, ScriptEdit, VoiceOut, to_out
 from .store import Conflict, NotFound, Project, ProjectStore
 from .uploads import UploadError, process_uploads
 
@@ -74,6 +76,14 @@ def health() -> HealthOut:
 @router.get("/voices", response_model=list[VoiceOut])
 def voices() -> list[VoiceOut]:
     return [VoiceOut(id=k, description=v) for k, v in tts.VOICES.items()]
+
+
+CAPTION_NAMES = {"bold": "Bold", "clean": "Clean", "box": "Boxed", NO_CAPTIONS: "No captions"}
+
+
+@router.get("/caption-styles", response_model=list[CaptionStyleOut])
+def caption_styles() -> list[CaptionStyleOut]:
+    return [CaptionStyleOut(id=k, name=CAPTION_NAMES[k]) for k in [*CAPTION_STYLES, NO_CAPTIONS]]
 
 
 @router.post("/projects", response_model=ProjectOut, status_code=201)
@@ -158,10 +168,38 @@ def render(request: Request, project_id: str, body: RenderRequest) -> ProjectOut
     """Approve the script the user reviewed and make the video."""
     _get(request, project_id)
     try:
-        project = _runner(request).start_render(project_id, body.script_revision, body.voice, body.speed)
+        project = _runner(request).start_render(
+            project_id, body.script_revision, body.voice, body.speed, body.caption_style, body.music_volume
+        )
     except Conflict as e:
         raise HTTPException(409, str(e)) from None
     return _out(request, project)
+
+
+@router.post("/projects/{project_id}/music", response_model=ProjectOut)
+def add_music(request: Request, project_id: str, file: UploadFile = File(...)) -> ProjectOut:
+    """Add (or replace) the background music. Takes effect the next time the video is made."""
+    project = _get(request, project_id)
+    if project.status in ("writing_script", "queued", "rendering"):
+        raise HTTPException(409, "The project is busy. Wait for it to finish first.")
+    store = _store(request)
+    try:
+        name = process_music(file.filename, file.file, store.music_path(project_id))
+    except MusicError as e:
+        raise HTTPException(422, str(e)) from None
+    except RenderError as e:
+        raise HTTPException(500, str(e)) from None
+    return _out(request, store.update(project_id, lambda p: setattr(p, "music", name)))
+
+
+@router.delete("/projects/{project_id}/music", response_model=ProjectOut)
+def remove_music(request: Request, project_id: str) -> ProjectOut:
+    project = _get(request, project_id)
+    if project.status in ("writing_script", "queued", "rendering"):
+        raise HTTPException(409, "The project is busy. Wait for it to finish first.")
+    store = _store(request)
+    store.music_path(project_id).unlink(missing_ok=True)
+    return _out(request, store.update(project_id, lambda p: setattr(p, "music", None)))
 
 
 @router.post("/projects/{project_id}/cancel", response_model=ProjectOut)

@@ -46,6 +46,9 @@ export interface Project {
   estimated_seconds: number | null;
   voice: string;
   speed: number;
+  caption_style: string;
+  music: string | null;
+  music_volume: number;
   stage: "queued" | "voiceover" | "rendering" | null;
   progress: number;
   video_url: string | null;
@@ -56,6 +59,18 @@ export interface Project {
 export interface Voice {
   id: string;
   description: string;
+}
+
+export interface CaptionStyle {
+  id: string;
+  name: string;
+}
+
+export interface RenderOptions {
+  voice: string;
+  speed: number;
+  captionStyle: string;
+  musicVolume: number;
 }
 
 export const BUSY: ReadonlySet<Status> = new Set(["writing_script", "queued", "rendering"]);
@@ -118,6 +133,7 @@ export const api = {
   logOut: () => request<void>("/api/auth/logout", { method: "POST" }, true),
 
   voices: () => request<Voice[]>("/api/voices"),
+  captionStyles: () => request<CaptionStyle[]>("/api/caption-styles"),
 
   // projects
   listProjects: () => request<Project[]>("/api/projects"),
@@ -132,10 +148,22 @@ export const api = {
   writeScript: (id: string) => request<Project>(`/api/projects/${id}/script`, { method: "POST" }),
   saveScript: (id: string, revision: number, scenes: Scene[]) =>
     request<Project>(`/api/projects/${id}/script`, { method: "PUT", ...json({ revision, scenes }) }),
-  render: (id: string, scriptRevision: number, voice: string, speed: number) =>
+  render: (id: string, scriptRevision: number, o: RenderOptions) =>
     request<Project>(`/api/projects/${id}/render`, {
       method: "POST",
-      ...json({ script_revision: scriptRevision, voice, speed }),
+      ...json({
+        script_revision: scriptRevision,
+        voice: o.voice,
+        speed: o.speed,
+        caption_style: o.captionStyle,
+        music_volume: o.musicVolume,
+      }),
     }),
+  addMusic: (id: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    return request<Project>(`/api/projects/${id}/music`, { method: "POST", body: form });
+  },
+  removeMusic: (id: string) => request<Project>(`/api/projects/${id}/music`, { method: "DELETE" }),
   cancel: (id: string) => request<Project>(`/api/projects/${id}/cancel`, { method: "POST" }),
 };

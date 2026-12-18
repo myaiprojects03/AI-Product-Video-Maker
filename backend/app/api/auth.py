@@ -27,6 +27,7 @@ COOKIE = "session"
 SESSION_DAYS = 30
 MIN_PASSWORD, MAX_PASSWORD = 8, 128
 MAX_FAILURES, FAILURE_WINDOW = 5, 600  # five wrong passwords in ten minutes pauses log-ins
+MAX_TRACKED = 1000  # emails remembered at once, so a flood of made-up ones can't grow memory forever
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 # A real hash to compare against when the email is unknown, so "no such account" and
@@ -133,6 +134,10 @@ class AccountStore:
         return User(found[0], found[1]["name"], email)
 
     def _check_not_locked(self, email: str) -> None:
+        if len(self._failures) > MAX_TRACKED:
+            now = time.monotonic()
+            for key in [k for k, v in self._failures.items() if not v or now - v[-1] > FAILURE_WINDOW]:
+                del self._failures[key]
         recent = self._failures[email]
         while recent and time.monotonic() - recent[0] > FAILURE_WINDOW:
             recent.popleft()

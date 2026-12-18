@@ -12,7 +12,7 @@ from PIL import Image
 from ..config import ROOT
 from ..voice.models import SceneTiming, Timeline
 from .framing import MOTIONS, Shot
-from .subtitles import choose_position, to_ass
+from .subtitles import CAPTION_STYLES, DEFAULT_STYLE, NO_CAPTIONS, choose_position, to_ass
 
 SIZE = (1080, 1920)
 FPS = 30
@@ -80,6 +80,31 @@ def find_ffmpeg() -> str:
     raise RenderError("FFmpeg was not found. See the Setup section of the README.")
 
 
+DEFAULT_MUSIC_VOLUME = 0.15
+MUSIC_VOLUME_RANGE = (0.05, 0.5)
+LOUDNESS = "loudnorm=I=-14:TP=-1.5:LRA=11"  # the loudness social apps expect
+
+
+def filter_graph(captions: bool, music: bool, music_volume: float, seconds: float) -> str:
+    """The FFmpeg filter graph: captions on the picture, and the voice (and music) into one track."""
+    low, high = MUSIC_VOLUME_RANGE
+    volume = min(high, max(low, music_volume))
+    picture = "[0:v]" + ("subtitles=captions.ass," if captions else "")
+    picture += "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[v]"
+    if not music:
+        return f"{picture};[1:a]{LOUDNESS}[a]"
+    fade_out = max(0.0, seconds - 2.0)
+    # The music is turned down further whenever the voice is speaking ("ducking"), fades in and
+    # out, and loops if it is shorter than the ad.
+    return (
+        f"{picture};"
+        "[1:a]asplit=2[voice][key];"
+        f"[2:a]volume={volume:.3f},afade=t=in:d=1.5,afade=t=out:st={fade_out:.2f}:d=2[bed];"
+        "[bed][key]sidechaincompress=threshold=0.04:ratio=10:attack=15:release=350[ducked];"
+        f"[voice][ducked]amix=inputs=2:duration=first:normalize=0[mix];[mix]{LOUDNESS}[a]"
+    )
+
+
 def render_video(
     timeline: Timeline,
     photos: Sequence[Path],
@@ -88,7 +113,13 @@ def render_video(
     size: tuple[int, int] = SIZE,
     fps: int = FPS,
     on_progress: Callable[[float], None] | None = None,
+    caption_style: str = DEFAULT_STYLE,
+    music: Path | None = None,
+    music_volume: float = DEFAULT_MUSIC_VOLUME,
 ) -> Path:
+    """Make the finished video. `music` is an optional backing track, quietly under the voice."""
+    if caption_style != NO_CAPTIONS and caption_style not in CAPTION_STYLES:
+        raise RenderError(f"unknown caption style {caption_style!r}")
     cuts = plan_cuts(timeline.scenes, fps)
     if not cuts:
         raise RenderError("the timeline has no scenes")
@@ -104,14 +135,18 @@ def render_video(
 
     with tempfile.TemporaryDirectory(dir=out.parent, prefix=WORK_PREFIX) as tmp:
         work = Path(tmp)
-        (work / "captions.ass").write_text(to_ass(timeline.captions, position), encoding="utf-8")
+        if caption_style != NO_CAPTIONS:
+            (work / "captions.ass").write_text(
+                to_ass(timeline.captions, position, CAPTION_STYLES[caption_style]), encoding="utf-8"
+            )
         partial = work / "video.mp4"
         command = [
             find_ffmpeg(), "-y", "-hide_banner", "-loglevel", "error",
             "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{size[0]}x{size[1]}", "-r", str(fps), "-i", "-",
             "-i", str(audio.resolve()),
-            "-vf", "subtitles=captions.ass,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
-            "-af", "loudnorm=I=-14:TP=-1.5:LRA=11",  # the loudness social apps expect
+            *(["-stream_loop", "-1", "-i", str(music.resolve())] if music else []),
+            "-filter_complex", filter_graph(caption_style != NO_CAPTIONS, music is not None, music_volume, total / fps),
+            "-map", "[v]", "-map", "[a]",
             "-c:v", "libx264", "-preset", "fast", "-crf", "19",
             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
             "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
