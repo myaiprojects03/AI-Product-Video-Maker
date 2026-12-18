@@ -8,17 +8,18 @@ import soundfile as sf
 
 from ..script.currency import find_other_currency
 from ..script.models import Scene
-from . import align, captions, transcribe, tts
+from . import align, captions, polish, transcribe, tts
 from .models import Caption, SceneTiming, Timeline, Word
 from .speech_text import to_speech
 
 LEAD_IN = 0.15  # silence before the first word
-PAUSE = 0.25  # silence between scenes
+PAUSE = 0.6  # silence between scenes, a beat longer than between sentences
 TAIL = 0.6  # silence after the last word, so the ad doesn't cut off abruptly
 MIN_MATCH = 0.5
 
 Synthesize = Callable[[str, str, float], tuple[np.ndarray, int]]
 Transcribe = Callable[[np.ndarray, int], list[Word]]
+Finish = Callable[[np.ndarray, int], np.ndarray]
 
 
 def build_voiceover(
@@ -28,8 +29,12 @@ def build_voiceover(
     speed: float = 1.0,
     synthesize: Synthesize = tts.synthesize,
     word_timings: Transcribe = transcribe.word_timings,
+    finish: Finish = polish.polish,
 ) -> Timeline:
-    """Write voiceover.wav, captions.srt and timeline.json into out_dir."""
+    """Write voiceover.wav, captions.srt and timeline.json into out_dir.
+
+    `finish` is applied to the finished audio and must not change its length.
+    """
     if not scenes:
         raise ValueError("the script has no scenes")
     for i, scene in enumerate(scenes, start=1):
@@ -81,7 +86,7 @@ def build_voiceover(
         scenes=timings, captions=all_captions, warnings=warnings,
     )
     out_dir.mkdir(parents=True, exist_ok=True)
-    sf.write(out_dir / "voiceover.wav", np.concatenate(chunks), rate)
+    sf.write(out_dir / "voiceover.wav", finish(np.concatenate(chunks), rate), rate)
     (out_dir / "captions.srt").write_text(captions.to_srt(all_captions), encoding="utf-8")
     (out_dir / "timeline.json").write_text(timeline.model_dump_json(indent=2), encoding="utf-8")
     return timeline

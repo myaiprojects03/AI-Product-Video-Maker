@@ -2,7 +2,7 @@
 
 Turns product photos and a few details into a short vertical video ad with a script, voiceover and captions. The script is reviewed and approved before the video is rendered.
 
-**Status:** Phase 3 (video rendering) complete. The backend API is next.
+**Status:** Phase 4 (backend API) complete. The React frontend is next.
 
 ## Stack
 
@@ -45,6 +45,36 @@ How the video is put together:
 4. FFmpeg burns in the captions, normalizes the audio to -14 LUFS and encodes H.264/AAC.
 
 The sections below run the script and voiceover steps on their own.
+
+## Run the API
+
+```powershell
+.\.venv\Scripts\python.exe backend\scripts\serve.py
+```
+
+It listens on `http://127.0.0.1:8000` and nowhere else. There are no accounts, so don't expose it to a network. Open `http://127.0.0.1:8000/docs` to try every endpoint in the browser.
+
+Each ad is a project, saved in `outputs\projects\<id>\`, so projects survive restarts. The flow:
+
+| Step | Request |
+| --- | --- |
+| Upload photos and details | `POST /api/projects` (multipart: `brief` as JSON, `photos` as files) |
+| Write the script | `POST /api/projects/{id}/script`, then poll `GET /api/projects/{id}` until `status` is `script_ready` |
+| Edit the script | `PUT /api/projects/{id}/script` with the `revision` you edited from |
+| Approve and make the video | `POST /api/projects/{id}/render` with the `script_revision` you reviewed |
+| Watch progress | `GET /api/projects/{id}` (`stage`, `progress`) |
+| Stop it | `POST /api/projects/{id}/cancel` |
+| Play or download | `GET /api/projects/{id}/video` (add `?download=true` to download) |
+
+Also: `GET /api/projects`, `DELETE /api/projects/{id}`, `GET /api/voices`, `GET /api/health`.
+
+Things the API guarantees:
+
+- A video is only made from a script revision that was explicitly approved. If the script changed since, the request is refused with `409`.
+- One video is rendered at a time; others wait with `status: "queued"`.
+- Failed or interrupted work leaves the project usable. A failed render keeps its script, so retrying is one request. After a server restart, busy projects come back as retryable.
+- Uploads are decoded as real images (the file name and type are ignored), limited to 10 photos of at most 25 MB each, and re-saved. That fixes rotation, converts to sRGB, and removes metadata such as GPS location.
+- Errors are `{"detail": "a sentence the user can read"}`.
 
 ## Generate a script
 
@@ -89,10 +119,12 @@ Output goes to `outputs\voiceover\<name>\`: `voiceover.wav`, `captions.srt`, and
 
 How it works:
 
-1. Each scene's text is converted to a spoken form (`$34.99` becomes "34 dollars and 99 cents") and voiced with Kokoro.
-2. faster-whisper finds when each word is spoken.
-3. Those timings are matched back to the original script, so captions show the approved text and not the transcription.
-4. Words are grouped into short captions that break at punctuation.
+1. Each scene's text is converted to a spoken form (`$34.99` becomes "34 dollars and 99 cents").
+2. Kokoro reads it one sentence at a time, using misaki (the pronunciation engine it was trained with) at a slightly relaxed pace. Pauses vary with how each sentence ends: longer after a question, shorter after a short line. The default voice is `bf_emma`.
+3. The track gets a light studio finish: rumble and harshness trimmed, loud and soft words evened out, and a very quiet room tone under the gaps. This never changes timing.
+4. faster-whisper finds when each word is spoken.
+5. Those timings are matched back to the original script, so captions show the approved text and not the transcription.
+6. Words are grouped into short captions that break at punctuation.
 
 ## Tests
 

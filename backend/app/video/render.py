@@ -17,6 +17,7 @@ from .subtitles import choose_position, to_ass
 SIZE = (1080, 1920)
 FPS = 30
 CROSSFADE = 0.4  # seconds
+WORK_PREFIX = ".render-"  # scratch folders; one left behind by a crash is safe to delete
 
 
 class RenderError(Exception):
@@ -101,7 +102,7 @@ def render_video(
     out = out.resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
 
-    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+    with tempfile.TemporaryDirectory(dir=out.parent, prefix=WORK_PREFIX) as tmp:
         work = Path(tmp)
         (work / "captions.ass").write_text(to_ass(timeline.captions, position), encoding="utf-8")
         partial = work / "video.mp4"
