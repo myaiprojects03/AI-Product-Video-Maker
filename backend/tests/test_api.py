@@ -17,6 +17,7 @@ from app.script.models import Scene, Script, ScriptResult
 from app.video import RenderError
 from app.voice.models import Timeline
 
+ACCOUNT = {"name": "Test Person", "email": "test@example.com", "password": "correct-horse-battery"}
 BRIEF = {"name": "Ember Mug", "features": ["Keeps drinks hot for 8 hours"], "price": "$34.99"}
 
 
@@ -98,6 +99,7 @@ class Env:
         )
         self.client = TestClient(create_app(runner=self.runner))
         self.client.__enter__()
+        assert self.client.post("/api/auth/signup", json=ACCOUNT).status_code == 201
 
     def restarted(self) -> TestClient:
         """A new server on the same folder, as after a restart. Uses the same fake models."""
@@ -105,7 +107,9 @@ class Env:
             ProjectStore(self.dir), generate=fake_script, voiceover=fake_voiceover, render=fake_render,
             script_executor=Inline(), render_executor=Inline(),
         )
-        return TestClient(create_app(runner=runner))
+        client = TestClient(create_app(runner=runner))
+        assert client.post("/api/auth/login", json=ACCOUNT).status_code == 200  # accounts are on disk too
+        return client
 
     def create(self, brief=BRIEF, photos=None) -> dict:
         photos = photos or [jpeg(), jpeg((600, 800), "orange")]

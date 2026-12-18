@@ -8,7 +8,7 @@ from .models import ProductBrief, Scene, Script
 
 MAX_SCENES = 8
 MAX_SCENE_CHARS = 400
-WORDS_PER_SECOND = 3.0  # measured from Kokoro's output, pauses included
+WORDS_PER_SECOND = 2.8  # measured from Kokoro at the natural pace, pauses included
 SHORT_WORDS, LONG_WORDS = 45, 90  # roughly 15 and 30 seconds
 
 

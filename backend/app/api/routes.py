@@ -10,6 +10,7 @@ from ..script.editing import check_edit
 from ..script.models import ProductBrief
 from ..video.render import RenderError, find_ffmpeg
 from ..voice import tts
+from .auth import current_user
 from .jobs import Runner
 from .schemas import HealthOut, ProjectOut, RenderRequest, ScriptEdit, VoiceOut, to_out
 from .store import Conflict, NotFound, Project, ProjectStore
@@ -32,10 +33,15 @@ def _out(request: Request, project: Project) -> ProjectOut:
 
 
 def _get(request: Request, project_id: str) -> Project:
+    """The project, if it exists and belongs to whoever is logged in. Someone else's looks like no project."""
+    user = current_user(request)
     try:
-        return _store(request).get(project_id)
+        project = _store(request).get(project_id)
     except NotFound:
         raise HTTPException(404, "That project doesn't exist.") from None
+    if project.owner != user.id:
+        raise HTTPException(404, "That project doesn't exist.")
+    return project
 
 
 @router.get("/health", response_model=HealthOut)
@@ -76,6 +82,7 @@ def create_project(
     brief: str = Form(description="The product details, as a JSON object"),
     photos: list[UploadFile] = File(default=[]),
 ) -> ProjectOut:
+    user = current_user(request)
     try:
         parsed = ProductBrief.model_validate(json.loads(brief))
     except json.JSONDecodeError:
@@ -86,12 +93,13 @@ def create_project(
         processed = process_uploads([(f.filename, f.file) for f in photos])
     except UploadError as e:
         raise HTTPException(422, str(e)) from None
-    return _out(request, _store(request).create(parsed, processed))
+    return _out(request, _store(request).create(parsed, processed, owner=user.id))
 
 
 @router.get("/projects", response_model=list[ProjectOut])
 def list_projects(request: Request) -> list[ProjectOut]:
-    return [_out(request, p) for p in _store(request).list()]
+    user = current_user(request)
+    return [_out(request, p) for p in _store(request).list() if p.owner == user.id]
 
 
 @router.get("/projects/{project_id}", response_model=ProjectOut)

@@ -2,7 +2,7 @@
 
 Turns product photos and a few details into a short vertical video ad with a script, voiceover and captions. The script is reviewed and approved before the video is rendered.
 
-**Status:** Phase 4 (backend API) complete. The React frontend is next.
+**Status:** Phases 0 to 5 complete: the backend API, accounts, and the React frontend (landing page, sign-up and log-in, and the app for making videos). Polish is next.
 
 ## Stack
 
@@ -46,13 +46,33 @@ How the video is put together:
 
 The sections below run the script and voiceover steps on their own.
 
-## Run the API
+## Run the app
+
+Two programs run side by side. Start the API:
 
 ```powershell
 .\.venv\Scripts\python.exe backend\scripts\serve.py
 ```
 
-It listens on `http://127.0.0.1:8000` and nowhere else. There are no accounts, so don't expose it to a network. Open `http://127.0.0.1:8000/docs` to try every endpoint in the browser.
+and, in a second terminal, the website (needs Node.js; run `npm install` once inside `frontend`):
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Then open `http://localhost:5173`. The landing page describes the project. Sign up, and you land in the app: add photos and details, review and edit the script, approve it, then watch the video being made and download it.
+
+`npm test` runs the frontend tests, and `npm run build` type-checks and builds the site. The dev server forwards `/api` to the backend, so the site and the API share one address and the log-in cookie just works.
+
+## Accounts
+
+Anyone using the app has an account, and each account only sees its own videos. Accounts live on this computer (`outputs\accounts\`). Passwords are stored only as salted scrypt hashes, and a log-in is a random token in an `HttpOnly` cookie of which only a hash is kept. Five wrong passwords in ten minutes pause log-ins for that email. There is no email sending, so there is no "forgot password".
+
+## The API
+
+The API listens on `http://127.0.0.1:8000` and nowhere else. Accounts are local and there is no HTTPS, so don't expose it to a network. Open `http://127.0.0.1:8000/docs` to try every endpoint in the browser. Everything except `GET /api/health` and `GET /api/voices` needs a log-in (`POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`).
 
 Each ad is a project, saved in `outputs\projects\<id>\`, so projects survive restarts. The flow:
 

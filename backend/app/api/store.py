@@ -20,6 +20,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from ..script.models import ProductBrief, Script
+from ..voice.tts import DEFAULT_VOICE
 from ..video.render import WORK_PREFIX
 from .uploads import ProcessedPhoto
 
@@ -38,6 +39,7 @@ class Conflict(Exception):
 
 class Project(BaseModel):
     id: str
+    owner: str | None = None  # the account this belongs to. Older projects have none and stay hidden.
     created_at: datetime
     updated_at: datetime
     brief: ProductBrief
@@ -48,7 +50,7 @@ class Project(BaseModel):
     script_revision: int = 0
     script_provider: str | None = None
     warnings: list[str] = []  # things to double-check in the script
-    voice: str = "af_heart"
+    voice: str = DEFAULT_VOICE
     speed: float = 1.0
     video_seconds: float | None = None
     render_warnings: list[str] = []
@@ -94,7 +96,7 @@ class ProjectStore:
         temp.write_text(project.model_dump_json(indent=2), encoding="utf-8")
         os.replace(temp, path)  # readers never see a half-written file
 
-    def create(self, brief: ProductBrief, photos: list[ProcessedPhoto]) -> Project:
+    def create(self, brief: ProductBrief, photos: list[ProcessedPhoto], owner: str | None = None) -> Project:
         project_id = uuid.uuid4().hex
         folder = self.folder(project_id)
         (folder / "photos").mkdir(parents=True)
@@ -104,7 +106,7 @@ class ProjectStore:
             self.photo_path(project_id, n, thumb=True).write_bytes(photo.thumb)
             names.append(f"{n:02}.jpg")
         now = _now()
-        project = Project(id=project_id, created_at=now, updated_at=now, brief=brief, photos=names)
+        project = Project(id=project_id, owner=owner, created_at=now, updated_at=now, brief=brief, photos=names)
         with self._lock:
             self._write(project)
         return project

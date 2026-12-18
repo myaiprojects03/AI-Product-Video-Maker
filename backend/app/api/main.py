@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from ..config import ROOT
+from .auth import AccountStore, router as auth_router
 from .jobs import Runner
 from .routes import router
 from .store import ProjectStore
@@ -17,9 +18,12 @@ from .store import ProjectStore
 DEV_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
 
-def create_app(projects_dir: Path | None = None, runner: Runner | None = None) -> FastAPI:
+def create_app(
+    projects_dir: Path | None = None, runner: Runner | None = None, accounts_dir: Path | None = None
+) -> FastAPI:
     store = runner.store if runner else ProjectStore(projects_dir or ROOT / "outputs" / "projects")
     runner = runner or Runner(store)
+    accounts = AccountStore(accounts_dir or store.root.parent / "accounts")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -27,8 +31,11 @@ def create_app(projects_dir: Path | None = None, runner: Runner | None = None) -
         yield
 
     app = FastAPI(title="AI Product Video Maker", lifespan=lifespan)
-    app.state.store, app.state.runner = store, runner
-    app.add_middleware(CORSMiddleware, allow_origins=DEV_ORIGINS, allow_methods=["*"], allow_headers=["*"])
+    app.state.store, app.state.runner, app.state.accounts = store, runner, accounts
+    app.add_middleware(
+        CORSMiddleware, allow_origins=DEV_ORIGINS, allow_methods=["*"], allow_headers=["*"], allow_credentials=True,
+    )
+    app.include_router(auth_router)
     app.include_router(router)
 
     @app.exception_handler(RequestValidationError)

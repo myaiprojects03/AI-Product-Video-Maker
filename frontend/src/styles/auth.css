@@ -1,0 +1,136 @@
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(ellipse 60% 45% at 50% 108%, rgba(60, 163, 112, 0.28), transparent 70%),
+    var(--bg);
+}
+.auth-top {
+  padding: 22px 28px;
+}
+.auth-card {
+  width: min(420px, calc(100% - 32px));
+  margin: 4vh auto 60px;
+  padding: 34px 30px 28px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: 0 30px 80px -40px rgba(0, 0, 0, 0.9);
+}
+.auth-card h1 {
+  font-size: 34px;
+}
+.auth-sub {
+  margin: 8px 0 24px;
+  color: var(--muted);
+}
+.auth-card form {
+  display: grid;
+  gap: 16px;
+}
+.auth-submit {
+  width: 100%;
+  margin-top: 4px;
+}
+.auth-switch {
+  margin-top: 22px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 15px;
+}
+.auth-fine {
+  margin-top: 14px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* form fields, shared with the studio */
+.field {
+  display: grid;
+  gap: 6px;
+}
+.field > label,
+.field-label {
+  font-size: 14px;
+  font-weight: 500;
+}
+.field-optional {
+  color: var(--muted);
+  font-weight: 400;
+}
+input[type="text"],
+input[type="email"],
+input[type="password"],
+textarea,
+select {
+  width: 100%;
+  font: inherit;
+  font-size: 16px;
+  color: var(--text);
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  padding: 11px 13px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+textarea {
+  resize: vertical;
+  min-height: 90px;
+  line-height: 1.5;
+}
+input::placeholder,
+textarea::placeholder {
+  color: #6a766a;
+}
+input:hover,
+textarea:hover,
+select:hover {
+  border-color: #3b5144;
+}
+input:focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(76, 197, 138, 0.2);
+}
+input[aria-invalid="true"],
+textarea[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.field-error {
+  color: var(--danger);
+  font-size: 13px;
+}
+.field-hint {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* password field with a show/hide button inside it */
+.password-wrap {
+  position: relative;
+}
+.password-wrap input {
+  padding-right: 68px;
+}
+.reveal {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.reveal:hover {
+  color: var(--text);
+  background: var(--card-2);
+}
